@@ -114,6 +114,37 @@ class CustomersController < Sellers::BaseController
     render json: CustomerPresenter.new(purchase:).missed_posts
   end
 
+  def send_all_missed_posts
+    purchase = current_seller.sales.find_by_external_id!(params[:purchase_id])
+    posts = Installment.missed_for_purchase(purchase).order(published_at: :desc)
+
+    return head :no_content if posts.empty?
+
+    sent_count = 0
+    posts.each do |post|
+      next unless Pundit.policy!(pundit_user, post).send_for_purchase?
+
+      Rails.cache.fetch("post_email:#{post.id}:#{purchase.id}", expires_in: 8.hours) do
+        CreatorContactingCustomersEmailInfo.where(purchase:, installment: post).destroy_all
+
+        PostEmailApi.process(
+          post:,
+          recipients: [
+            {
+              email: purchase.email,
+              purchase:,
+              url_redirect: purchase.url_redirect,
+              subscription: purchase.subscription,
+            }.compact_blank
+          ])
+        true
+      end
+      sent_count += 1
+    end
+
+    render json: { sent_count: }
+  end
+
   def product_purchases
     purchase = current_seller.sales.find_by_external_id!(params[:purchase_id]) if params[:purchase_id].present?
 

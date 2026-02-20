@@ -37,6 +37,7 @@ import {
   resendPing,
   resendPost,
   resendReceipt,
+  sendAllMissedPosts,
   revokeAccess,
   undoRevokeAccess,
   updateCallUrl,
@@ -686,6 +687,8 @@ const CustomerDrawer = ({
   const [emails, setEmails] = React.useState<CustomerEmail[] | null>(null);
   const [shownEmails, setShownEmails] = React.useState(PAGE_SIZE);
   const sentEmailIds = React.useRef<Set<string>>(new Set());
+  const [sendingAllMissed, setSendingAllMissed] = React.useState(false);
+  const [sentAllMissed, setSentAllMissed] = React.useState(false);
   useRunOnce(() => {
     getMissedPosts(customer.id, customer.email).then(setMissedPosts, (e: unknown) => {
       assertResponseError(e);
@@ -1228,6 +1231,29 @@ const CustomerDrawer = ({
             <CardContent asChild>
               <header>
                 <h3 className="grow">Send missed posts</h3>
+                {missedPosts && missedPosts.length > 1 ? (
+                  <Button
+                    color="primary"
+                    disabled={sendingAllMissed || sentAllMissed || !!loadingId}
+                    onClick={async () => {
+                      setSendingAllMissed(true);
+                      try {
+                        const { sent_count } = await sendAllMissedPosts(customer.id);
+                        setSentAllMissed(true);
+                        for (const post of missedPosts) {
+                          sentEmailIds.current.add(post.id);
+                        }
+                        showAlert(`${sent_count} missed post${sent_count === 1 ? "" : "s"} sent`, "success");
+                      } catch (e) {
+                        assertResponseError(e);
+                        showAlert(e.message, "error");
+                      }
+                      setSendingAllMissed(false);
+                    }}
+                  >
+                    {sentAllMissed ? "All sent" : sendingAllMissed ? "Sending all..." : "Send all"}
+                  </Button>
+                ) : null}
               </header>
             </CardContent>
             {missedPosts ? (
